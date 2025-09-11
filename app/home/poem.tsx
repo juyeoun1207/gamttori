@@ -20,7 +20,7 @@ export default function Poem() {
     []
   );
 
-  const goNext = () => setStep(s => (s < 3 ? ((s + 1) as Step) : s));
+  const goNext = () => setStep(s => (s < 2 ? ((s + 1) as Step) : s));
   const goPrev = () => setStep(s => (s > 0 ? ((s - 1) as Step) : s));
 
   const saveAnswer = async () => {
@@ -51,17 +51,9 @@ export default function Poem() {
           </Card>
         )}
 
-        {/* STEP 1 */}
-        {step === 1 && (
-          <Card style={styles.card}>
-            <CustomText weight="Bold" style={{ fontSize: 25, marginBottom: 12 }}>
-              이 시는 ~~한 내용입니다.{'\n'}이런 점을 주목해서 읽으면 좋아요. ...
-            </CustomText>
-          </Card>
-        )}
 
         {/* STEP 2 */}
-        {step === 2 && (
+        {step === 1 && (
           <Card style={styles.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <CustomText weight="Bold" style={{ fontSize: 35, flex: 1 }}>
@@ -87,8 +79,7 @@ export default function Poem() {
           </Card>
         )} */}
 
-        {/* STEP 4 */}
-        {step === 3 && (
+        {step === 2 && (
           <Card style={styles.card}>
             <CustomText weight="Bold" style={{ fontSize: 35, marginBottom: 12 }}>
               시를 재구성해봐요!
@@ -120,7 +111,7 @@ export default function Poem() {
           disabled={step === 0}
           style={[styles.navBtn, step === 0 && { opacity: 0.5 }]}
         />
-        <CustomText style={styles.progress}>{step + 1} / 4</CustomText>
+        <CustomText style={styles.progress}>{step + 1} / 3</CustomText>
         <Button
           title="다음"
           variant="ghost"            // ← 이전과 동일한 스타일

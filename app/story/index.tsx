@@ -8,6 +8,7 @@ export default function Records() {
       source={require('../../assets/images/storybg.png')}
       style={styles.bg}
       imageStyle={styles.bgImage}
+      resizeMode="cover"
     >
       <View style={styles.container}>
         {/* 타이틀 */}
@@ -26,9 +27,10 @@ export default function Records() {
 const styles = StyleSheet.create({
   bg: { flex: 1 },
   bgImage: {
+    width: '100%',
+    height: '100%',
     // 필요시 배경 강도 조절
     // opacity: 0.95,
-    resizeMode: 'cover', // 기본 cover, 필요시 주석 해제
   },
   container: {
     flex: 1,
