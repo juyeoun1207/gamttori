@@ -36,7 +36,7 @@ export default function Login() {
             안녕하세요,{'\n'}만나서 반가워요!
           </CustomText>
 
-          <View style={{ height: 20 }} />
+          <View style={{ height: 20, marginTop:100 }} />
           <AuthInput
             placeholder="아이디를 입력해주세요."
             autoCapitalize="none"
@@ -84,8 +84,7 @@ const styles = StyleSheet.create({
   },
   centerSection: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   bottomSection: {
     flex: 1,

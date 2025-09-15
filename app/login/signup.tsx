@@ -41,7 +41,7 @@ export default function Signup() {
             처음 오신 것을{'\n'}환영합니다!
           </CustomText>
 
-          <View style={{ height: 20 }} />
+          <View style={{ height: 20, marginTop:80 }} />
           <AuthInput placeholder="이름을 적어주세요." value={name} onChangeText={setName} />
           <View style={{ height: 12 }} />
           <AuthInput
@@ -85,5 +85,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   backArrow: { fontSize: 22, width: 22, height: 22, textAlign: 'center', marginBottom: 8 },
-  title: { fontSize: 32, lineHeight: 40, marginTop: 4 },
+  title: { fontSize: 32, lineHeight: 40, marginTop: 30 },
 });

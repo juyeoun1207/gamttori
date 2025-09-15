@@ -8,6 +8,7 @@ import Button from '../_components/Button';
 import Card from '../_components/Card';
 import CustomText from '../_components/CustomText';
 import TextArea from '../_components/TextArea';
+import TTSButton from '../_components/TTSButton';
 
 type Step = 0 | 1 | 2 ;
 type Poem = {
@@ -119,9 +120,15 @@ export default function Poem() {
         {/* STEP 0: 오늘의 시 보기 */}
         {step === 0 && !!poem && !loading && (
           <Card style={styles.card}>
-            <CustomText weight="Bold" style={styles.bigText}>
-              {poem.title} — {poem.author}{'\n\n'}
-            </CustomText>
+            <View style={styles.poemHeader}>
+              <CustomText weight="Bold" style={styles.bigText}>
+                {poem.title} — {poem.author}{'\n\n'}
+              </CustomText>
+              <TTSButton 
+                text={`${poem.title} - ${poem.author}. ${poem.content}`}
+                disabled={!poem}
+              />
+            </View>
             <CustomText weight="Medium" style={{ fontSize: 18, lineHeight: 28 }}>
               {poem.content}
             </CustomText>
@@ -200,6 +207,7 @@ const styles = StyleSheet.create({
   header: { fontSize: 16, color: '#6b7280', marginBottom: 12 },
   card: { paddingBottom: 14, width: '100%', height: 700, },
   bigText: { fontSize: 30, lineHeight: 30, marginBottom: 12 },
+  poemHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   rowGap: { flexDirection: 'row', gap: 12, marginTop: 12, alignSelf: 'flex-end' },
 
   bottomBar: {
