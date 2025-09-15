@@ -2,8 +2,8 @@
 import { usePathname, useRouter } from 'expo-router';
 import React, { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import tabTypeZustand from '../../store/tabType';
 import currentAppZustand from '../../store/currentApp';
+import tabTypeZustand from '../../store/tabType';
 import CustomText from './CustomText';
 
 const TABS = [
@@ -46,7 +46,7 @@ export default function Footer({ style }: { style?: object }) {
             if (tabType !== t.key) {
               setTabType(t.key as any);
               setCurrentApp(t.key);
-              router.push(t.path);
+              router.push(t.path as any);
             }
           }}
         >

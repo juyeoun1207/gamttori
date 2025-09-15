@@ -18,6 +18,15 @@ export default function Home() {
 
   return (
     <View style={styles.container}>
+      {/* 설정 버튼 */}
+      <Pressable
+        style={styles.settingsButton}
+        onPress={() => router.push('/settings' as any)}
+        android_ripple={{ color: '#d1d5db' }}
+      >
+        <CustomText style={styles.settingsText}>⚙️</CustomText>
+      </Pressable>
+
       {/* 위쪽 두 버튼 */}
       <View style={styles.buttonsRow}>
         <Pressable
@@ -64,6 +73,21 @@ const CARD_TEXT = '#FFFFFF';
 const styles = StyleSheet.create({
   // 전체를 약간 아래로: paddingTop ↑
   container: { flex: 1, backgroundColor: '#FFFFFF', paddingTop: 56, paddingHorizontal: 16 },
+
+  // 설정 버튼
+  settingsButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f3f4f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  settingsText: { fontSize: 20 },
 
   buttonsRow: {
     flexDirection: 'row',

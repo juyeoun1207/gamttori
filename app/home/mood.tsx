@@ -1,20 +1,32 @@
 // app/home/mood.tsx
-import React, { useState } from 'react';
-import { StyleSheet, View, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import CustomText from '../_components/CustomText';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../_components/Button';
+import CustomText from '../_components/CustomText';
 
 const EMOJIS = ['😄', '🙂', '😐', '🙁', '😢'];
 
 export default function MoodModal() {
   const [selected, setSelected] = useState<string | null>(null);
 
+  // 왼쪽부터 5,4,3,2,1 가중치
+  const getWeight = (emoji: string | null) => {
+    if (!emoji) return null;
+    const idx = EMOJIS.indexOf(emoji); // 0~4
+    if (idx < 0) return null;
+    return 5 - idx; // 0->5 ... 4->1
+  };
+
   const onSave = async () => {
     if (!selected) return;
-    await AsyncStorage.setItem('mood_last', selected);
+    const weight = getWeight(selected);
+    await AsyncStorage.multiSet([
+      ['mood_last', selected],
+      ['mood_last_weight', String(weight ?? '')],
+    ]);
     // 필요하면 카운트도 올리기:
     // const raw = await AsyncStorage.getItem('gamttori_count');
     // const n = parseInt(raw || '0', 10) || 0;

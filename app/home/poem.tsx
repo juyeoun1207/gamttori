@@ -1,24 +1,92 @@
-import React, { useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import CustomText from '../_components/CustomText';
-import Card from '../_components/Card';
+import { API_CONFIG, apiCall } from '../../src/_lib/api';
 import Button from '../_components/Button';
+import Card from '../_components/Card';
+import CustomText from '../_components/CustomText';
 import TextArea from '../_components/TextArea';
 
-type Step = 0 | 1 | 2 | 3 ;
+type Step = 0 | 1 | 2 ;
+type Poem = {
+  id: number;
+  day: number;
+  date: string;
+  title: string;
+  author: string;
+  content: string;
+  source?: string;
+};
 
 export default function Poem() {
   const [step, setStep] = useState<Step>(0);
   const [answer, setAnswer] = useState('');
   const [recomposed, setRecomposed] = useState('');
+  const [poem, setPoem] = useState<Poem | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const titles = useMemo(
-    () => ['시 읽어주세요 1', '시 읽어주세요 2', '시 읽어주세요 3', '시를 재구성해봐요 1', '시를 재구성해봐요 2'],
+    () => ['읽기', '재구성', '재구성'],
     []
   );
+
+  useEffect(() => {
+    const fetchPoem = async () => {
+      try {
+        setLoading(true);
+        
+        // 백엔드 연결이 활성화되어 있으면 API 호출 시도
+        if (API_CONFIG.ENABLE_BACKEND) {
+          try {
+            const json = await apiCall<{success: boolean, data: Poem, error?: string}>('/poems/today');
+            if (!json?.success) throw new Error(json?.error || '오늘의 시 로드 실패');
+
+            setPoem(json.data);
+            // 성공 시 캐시 업데이트
+            await AsyncStorage.setItem('poem_today_cache', JSON.stringify(json.data));
+            return; // 성공하면 함수 종료
+          } catch (apiError) {
+            console.warn('API 호출 실패:', apiError);
+            // API 실패 시 캐시로 폴백
+          }
+        }
+        
+        // 백엔드 연결이 비활성화되었거나 API 호출이 실패한 경우 캐시 사용
+        const cached = await AsyncStorage.getItem('poem_today_cache');
+        if (cached) {
+          setPoem(JSON.parse(cached));
+          if (!API_CONFIG.ENABLE_BACKEND) {
+            console.log('백엔드 연결 비활성화: 캐시된 시를 사용합니다.');
+          } else {
+            Alert.alert('오프라인', '서버 연결에 실패해 캐시된 시를 불러왔어요.');
+          }
+        } else {
+          // 캐시도 없는 경우 기본 시 데이터 사용
+          const defaultPoem: Poem = {
+            id: 0,
+            day: 1,
+            date: new Date().toISOString(),
+            title: '기본 시',
+            author: '감또리',
+            content: '오늘도 좋은 하루 되세요.\n감또리와 함께하는\n아름다운 시간입니다.',
+            source: '감또리 앱'
+          };
+          setPoem(defaultPoem);
+          await AsyncStorage.setItem('poem_today_cache', JSON.stringify(defaultPoem));
+          Alert.alert('알림', '기본 시를 표시합니다.');
+        }
+      } catch (e) {
+        console.error('시 로딩 오류:', e);
+        Alert.alert('오류', '시를 불러오지 못했어요.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPoem();
+  }, []);
 
   const goNext = () => setStep(s => (s < 2 ? ((s + 1) as Step) : s));
   const goPrev = () => setStep(s => (s > 0 ? ((s - 1) as Step) : s));
@@ -37,17 +105,31 @@ export default function Poem() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <CustomText weight="Bold" style={styles.header}>{titles[step]}</CustomText>
+        <CustomText weight="Bold" style={styles.header}>
+          {titles[step]} {poem ? `· ${poem.title} (${poem.author})` : ''}
+        </CustomText>
 
-        {/* STEP 0 */}
-        {step === 0 && (
+        {/* 로딩 표시 */}
+        {loading && (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            <ActivityIndicator />
+          </View>
+        )}
+
+        {/* STEP 0: 오늘의 시 보기 */}
+        {step === 0 && !!poem && !loading && (
           <Card style={styles.card}>
             <CustomText weight="Bold" style={styles.bigText}>
-              오늘의 시는…{'\n\n'}
+              {poem.title} — {poem.author}{'\n\n'}
             </CustomText>
             <CustomText weight="Medium" style={{ fontSize: 18, lineHeight: 28 }}>
-                (여기에 시 전문이 들어갑니다.){'\n\n'}
+              {poem.content}
             </CustomText>
+            {!!poem.source && (
+              <CustomText style={{ marginTop: 16, color: '#6b7280' }}>
+                출처: {poem.source}
+              </CustomText>
+            )}
           </Card>
         )}
 
@@ -65,19 +147,6 @@ export default function Poem() {
             <Button title="저장" onPress={saveAnswer} variant="ghost" size="lg" style={{ marginTop: 10, alignSelf: 'flex-end' }} />
           </Card>
         )}
-
-        {/* STEP 3 */}
-        {/* {step === 3 && (
-          <Card style={styles.card}>
-            <CustomText weight="Bold" style={{ fontSize: 22, marginBottom: 16 }}>
-              시를 재구성해봐요
-            </CustomText>
-            <View style={styles.rowGap}>
-              <Button title="예" onPress={goNext} size="lg" />
-              <Button title="홈화면으로가기" variant="ghost" size="lg" onPress={() => router.replace('/home')} />
-            </View>
-          </Card>
-        )} */}
 
         {step === 2 && (
           <Card style={styles.card}>
@@ -117,8 +186,8 @@ export default function Poem() {
           variant="ghost"            // ← 이전과 동일한 스타일
           size="xl"                  // ← 크게
           onPress={goNext}
-          disabled={step === 3}
-          style={[styles.navBtn, { alignSelf: 'flex-end' }, step === 3 && { opacity: 0.5 }]}
+          disabled={step === 2}
+          style={[styles.navBtn, { alignSelf: 'flex-end' }, step === 2 && { opacity: 0.5 }]}
         />
       </View>
     </SafeAreaView>
@@ -130,7 +199,7 @@ const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 100 }, // 바닥 바 높이만큼 여유
   header: { fontSize: 16, color: '#6b7280', marginBottom: 12 },
   card: { paddingBottom: 14, width: '100%', height: 700, },
-  bigText: { fontSize: 35, lineHeight: 30, marginBottom: 12 },
+  bigText: { fontSize: 30, lineHeight: 30, marginBottom: 12 },
   rowGap: { flexDirection: 'row', gap: 12, marginTop: 12, alignSelf: 'flex-end' },
 
   bottomBar: {
