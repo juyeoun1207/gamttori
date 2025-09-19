@@ -1,7 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { userApi } from '../../src/_lib/api';
 import AuthInput from '../_components/AuthInput';
 import Button from '../_components/Button';
 import CustomText from '../_components/CustomText';
@@ -14,16 +16,36 @@ export default function Login() {
 
   const onLogin = async () => {
     try {
-      if (!id || !pw) throw new Error('아이디와 비밀번호를 입력해주세요.');
-      // TODO: 실제 로그인 API 연동
-      // await api.signIn({ id, pw });
+      console.log('로그인 버튼 클릭됨');
+      console.log('입력된 이메일:', id);
+      console.log('입력된 비밀번호:', pw ? '***' : '없음');
       
-      // 임시 토큰으로 로그인 처리 (실제 API 연동 시 제거)
-      const tempToken = 'temp_token_' + Date.now();
-      await signIn(tempToken);
+      if (!id || !pw) {
+        Alert.alert('입력 오류', '이메일과 비밀번호를 입력해주세요.');
+        return;
+      }
       
-      router.replace('/home'); // 로그인 성공 후 이동 경로 수정
+      console.log('API 호출 시작...');
+      // 백엔드 API를 통한 로그인
+      const response = await userApi.login(id, pw);
+      console.log('API 응답:', response);
+      
+      if (response.success) {
+        console.log('로그인 성공, 토큰 저장 중...');
+        // 토큰과 사용자 정보를 AsyncStorage에 저장
+        await AsyncStorage.setItem('auth_token', response.data.token);
+        await AsyncStorage.setItem('user_info', JSON.stringify(response.data.user));
+        
+        // AuthProvider에 로그인 상태 전달
+        await signIn(response.data.token);
+        
+        console.log('홈으로 이동...');
+        router.replace('/home');
+      } else {
+        throw new Error('로그인에 실패했습니다.');
+      }
     } catch (e: any) {
+      console.error('로그인 오류:', e);
       Alert.alert('로그인 실패', e?.message ?? '다시 시도해주세요.');
     }
   };
@@ -38,8 +60,9 @@ export default function Login() {
 
           <View style={{ height: 20, marginTop:100 }} />
           <AuthInput
-            placeholder="아이디를 입력해주세요."
+            placeholder="이메일을 입력해주세요."
             autoCapitalize="none"
+            keyboardType="email-address"
             value={id}
             onChangeText={setId}
           />

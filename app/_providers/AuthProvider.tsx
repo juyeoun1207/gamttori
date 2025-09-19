@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 type AuthContextType = {
   token: string | null;
@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     setToken(null);
-    await AsyncStorage.removeItem('auth_token');
+    await AsyncStorage.multiRemove(['auth_token', 'user_info']);
   };
 
   const value = useMemo(() => ({ token, initialized, signIn, signOut }), [token, initialized]);
@@ -44,3 +44,6 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 }
+
+// Default export 추가
+export default AuthProvider;

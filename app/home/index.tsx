@@ -1,12 +1,18 @@
 // app/home/index.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { API_CONFIG, poemApi } from '../../src/_lib/api';
+import { supabase, testConnection } from '../../supabase';
 import CustomText from '../_components/CustomText';
+import MoodModal from './mood';
 
 export default function Home() {
   const [count, setCount] = useState(0); // nn
+  const [profiles, setProfiles] = useState([]); // Supabase profiles 데이터
+  const [backendStatus, setBackendStatus] = useState<string>('확인 중...');
+  const [showMoodModal, setShowMoodModal] = useState(false);
 
   // nn 불러오기 (키 이름은 원하는 걸로 통일해서 쓰면 돼요)
   useEffect(() => {
@@ -14,6 +20,52 @@ export default function Home() {
       const raw = await AsyncStorage.getItem('gamttori_count');
       setCount(parseInt(raw || '0', 10) || 0);
     })();
+  }, []);
+
+  // 백엔드 API 연결 테스트 및 Supabase 연결 테스트
+  useEffect(() => {
+    const testConnections = async () => {
+      try {
+        // 백엔드 API 연결 테스트
+        if (API_CONFIG.ENABLE_BACKEND) {
+          try {
+            await poemApi.getTodayPoem();
+            setBackendStatus('백엔드 API 연결 성공');
+          } catch (error) {
+            console.warn('백엔드 API 연결 실패:', error);
+            setBackendStatus('백엔드 API 연결 실패');
+          }
+        } else {
+          setBackendStatus('백엔드 API 비활성화');
+        }
+
+        // Supabase 연결 테스트
+        const isConnected = await testConnection();
+        if (!isConnected) {
+          Alert.alert('연결 오류', 'Supabase에 연결할 수 없습니다. 설정을 확인해주세요.');
+          return;
+        }
+
+        // profiles 테이블에서 데이터 가져오기
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*');
+
+        if (error) {
+          console.error('Profiles 데이터 가져오기 오류:', error);
+          Alert.alert('데이터 오류', '프로필 데이터를 가져올 수 없습니다.');
+          return;
+        }
+
+        setProfiles(data || []);
+        console.log('Profiles 데이터:', data);
+      } catch (err) {
+        console.error('연결 테스트 오류:', err);
+        Alert.alert('오류', '데이터를 가져오는 중 오류가 발생했습니다.');
+      }
+    };
+
+    testConnections();
   }, []);
 
   return (
@@ -31,7 +83,7 @@ export default function Home() {
       <View style={styles.buttonsRow}>
         <Pressable
           style={styles.squareButton}
-          onPress={() => router.push('/home/mood')}
+          onPress={() => setShowMoodModal(true)}
           android_ripple={{ color: '#d1d5db' }}
         >
           <CustomText weight="Bold" style={styles.buttonText}>오늘 기분 어때요?</CustomText>
@@ -53,6 +105,19 @@ export default function Home() {
         </CustomText>
       </View>
 
+      {/* 백엔드 API 및 Supabase 연결 상태 표시 */}
+      <View style={styles.connectionInfo}>
+        <CustomText weight="Medium" style={styles.connectionText}>
+          {backendStatus}
+        </CustomText>
+        <CustomText weight="Medium" style={styles.connectionText}>
+          Supabase 연결: {profiles.length > 0 ? '성공' : '대기 중...'}
+        </CustomText>
+        <CustomText weight="Regular" style={styles.connectionData}>
+          Profiles 데이터: {profiles.length}개
+        </CustomText>
+      </View>
+
       
       {/* 마스코트 (남은 공간의 '정가운데') */}
       <View style={styles.mascotSlot}>
@@ -63,6 +128,12 @@ export default function Home() {
           resizeMode="contain"
         />
       </View>
+
+      {/* Mood 모달 */}
+      <MoodModal
+        visible={showMoodModal}
+        onClose={() => setShowMoodModal(false)}
+      />
     </View>
   );
 }
@@ -117,6 +188,18 @@ const styles = StyleSheet.create({
   // nn/30
   progressWrap: { alignItems: 'center', marginTop: 10 },
   progressText: { fontSize: 18, color: '#111' },
+
+  // 연결 정보
+  connectionInfo: { 
+    alignItems: 'center', 
+    marginTop: 10, 
+    padding: 10, 
+    backgroundColor: '#f0f0f0', 
+    borderRadius: 8,
+    marginHorizontal: 20
+  },
+  connectionText: { fontSize: 14, color: '#333', marginBottom: 4 },
+  connectionData: { fontSize: 12, color: '#666' },
 
   // 인사말
   greeting: { fontSize: 20, color: '#111', textAlign: 'center', marginTop: 8 },

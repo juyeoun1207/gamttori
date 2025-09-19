@@ -3,33 +3,25 @@ import { router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { API_CONFIG, apiCall } from '../../src/_lib/api';
+import { API_CONFIG, poemApi, recordApi, type Poem } from '../../src/_lib/api';
 import Button from '../_components/Button';
 import Card from '../_components/Card';
 import CustomText from '../_components/CustomText';
 import TextArea from '../_components/TextArea';
 import TTSButton from '../_components/TTSButton';
 
-type Step = 0 | 1 | 2 ;
-type Poem = {
-  id: number;
-  day: number;
-  date: string;
-  title: string;
-  author: string;
-  content: string;
-  source?: string;
-};
+type Step = 0 | 1;
 
 export default function Poem() {
   const [step, setStep] = useState<Step>(0);
   const [answer, setAnswer] = useState('');
-  const [recomposed, setRecomposed] = useState('');
   const [poem, setPoem] = useState<Poem | null>(null);
+  const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null); // 저장 메시지 상태
 
   const titles = useMemo(
-    () => ['읽기', '재구성', '재구성'],
+    () => ['읽기', '답변하기'],
     []
   );
 
@@ -41,12 +33,28 @@ export default function Poem() {
         // 백엔드 연결이 활성화되어 있으면 API 호출 시도
         if (API_CONFIG.ENABLE_BACKEND) {
           try {
-            const json = await apiCall<{success: boolean, data: Poem, error?: string}>('/poems/today');
-            if (!json?.success) throw new Error(json?.error || '오늘의 시 로드 실패');
+            const [poemResponse, questionsResponse] = await Promise.all([
+              poemApi.getPoemByDay(1), // 1일차 시 직접 요청
+              poemApi.getQuestionsByDay(1) // 1일차 질문
+            ]);
+            
+            if (!poemResponse.success) throw new Error('오늘의 시 로드 실패');
+            if (!questionsResponse.success) throw new Error('질문 로드 실패');
 
-            setPoem(json.data);
+            setPoem(poemResponse.data);
+            // 질문 데이터가 단일 객체인 경우 배열로 변환
+            const questionData = questionsResponse.data;
+            const questionsArray = Array.isArray(questionData) ? questionData : [questionData];
+            setQuestions(questionsArray);
+            
+            // 디버깅용 로그
+            console.log('시 데이터:', poemResponse.data);
+            console.log('질문 데이터:', questionsResponse.data);
+            console.log('질문 배열:', questionsArray);
+            
             // 성공 시 캐시 업데이트
-            await AsyncStorage.setItem('poem_today_cache', JSON.stringify(json.data));
+            await AsyncStorage.setItem('poem_today_cache', JSON.stringify(poemResponse.data));
+            await AsyncStorage.setItem('questions_today_cache', JSON.stringify(questionsResponse.data || []));
             return; // 성공하면 함수 종료
           } catch (apiError) {
             console.warn('API 호출 실패:', apiError);
@@ -55,9 +63,16 @@ export default function Poem() {
         }
         
         // 백엔드 연결이 비활성화되었거나 API 호출이 실패한 경우 캐시 사용
-        const cached = await AsyncStorage.getItem('poem_today_cache');
-        if (cached) {
-          setPoem(JSON.parse(cached));
+        const [cachedPoem, cachedQuestions] = await Promise.all([
+          AsyncStorage.getItem('poem_today_cache'),
+          AsyncStorage.getItem('questions_today_cache')
+        ]);
+        
+        if (cachedPoem) {
+          setPoem(JSON.parse(cachedPoem));
+          if (cachedQuestions) {
+            setQuestions(JSON.parse(cachedQuestions));
+          }
           if (!API_CONFIG.ENABLE_BACKEND) {
             console.log('백엔드 연결 비활성화: 캐시된 시를 사용합니다.');
           } else {
@@ -89,18 +104,80 @@ export default function Poem() {
     fetchPoem();
   }, []);
 
-  const goNext = () => setStep(s => (s < 2 ? ((s + 1) as Step) : s));
+  const goNext = () => setStep(s => (s < 1 ? ((s + 1) as Step) : s));
   const goPrev = () => setStep(s => (s > 0 ? ((s - 1) as Step) : s));
 
   const saveAnswer = async () => {
-    await AsyncStorage.setItem('poem_answer', answer.trim());
+    console.log('저장 버튼 클릭됨!');
+    try {
+      // 사용자 토큰 확인
+      const token = await AsyncStorage.getItem('user_token');
+      console.log('토큰 확인:', token ? '있음' : '없음');
+      
+      // 백엔드 연결이 활성화되어 있고 로그인된 사용자인 경우 API 호출 시도
+      if (API_CONFIG.ENABLE_BACKEND && token) {
+        try {
+          // 답변 데이터 준비
+          const answers = [{
+            questionId: '1',
+            answer: answer.trim()
+          }];
+
+          // 백엔드에 답변 저장
+          const response = await recordApi.updateRecordByDay(
+            poem?.day || 1, 
+            answers, 
+            token
+          );
+
+          if (response.success) {
+            // 성공 메시지 표시
+            setSaveMessage('저장되었습니다!');
+            setTimeout(() => setSaveMessage(null), 3000); // 3초 후 메시지 숨김
+            
+            // 로컬 캐시도 업데이트
+            await AsyncStorage.setItem('poem_answer', answer.trim());
+            return;
+          } else {
+            throw new Error('저장 실패');
+          }
+        } catch (apiError) {
+          console.warn('API 저장 실패:', apiError);
+          Alert.alert('저장 실패', '서버 저장에 실패했습니다. 로컬에만 저장됩니다.');
+        }
+      }
+      
+      // 로그인하지 않은 사용자이거나 API 호출이 실패한 경우 로컬 저장
+      console.log('로컬 저장 시작...');
+      await AsyncStorage.setItem('poem_answer', answer.trim());
+      console.log('로컬 저장 완료!');
+      
+      // 화면에 성공 메시지 표시
+      setSaveMessage('저장되었습니다!');
+      setTimeout(() => setSaveMessage(null), 3000); // 3초 후 메시지 숨김
+    } catch (error) {
+      console.error('저장 오류:', error);
+      Alert.alert('오류', '저장 중 오류가 발생했습니다.');
+    }
   };
-  const saveRecomposedAndFinish = async () => {
-    await AsyncStorage.setItem('poem_recomposed', recomposed.trim());
-    const raw = await AsyncStorage.getItem('gamttori_count');
-    const n = parseInt(raw || '0', 10) || 0;
-    await AsyncStorage.setItem('gamttori_count', String(Math.min(n + 1, 30)));
-    router.replace('/home');
+  const saveAnswerAndFinish = async () => {
+    try {
+      // 답변 저장
+      await saveAnswer();
+      
+      // 카운트 증가
+      const raw = await AsyncStorage.getItem('gamttori_count');
+      const n = parseInt(raw || '0', 10) || 0;
+      await AsyncStorage.setItem('gamttori_count', String(Math.min(n + 1, 30)));
+      
+      // 성공 메시지 표시
+      Alert.alert('저장되었습니다!', '답변이 저장되었습니다!', [
+        { text: '확인', onPress: () => router.replace('/home') }
+      ]);
+    } catch (error) {
+      console.error('답변 저장 오류:', error);
+      Alert.alert('오류', '저장 중 오류가 발생했습니다.');
+    }
   };
 
   return (
@@ -141,38 +218,42 @@ export default function Poem() {
         )}
 
 
-        {/* STEP 2 */}
+        {/* STEP 1: 답변하기 */}
         {step === 1 && (
           <Card style={styles.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
               <CustomText weight="Bold" style={{ fontSize: 35, flex: 1 }}>
-                Q. 000 님,{'\n'}오늘은 어떤 하루를 보내셨나요? 🔊
+                {questions.length > 0 ? `Q. ${questions[0].question} 🔊` : 'Q. 오늘은 어떤 하루를 보내셨나요? 🔊'}
               </CustomText>
               <Image source={require('../../assets/images/gamttori_question.png')} style={{ width: 70, height: 80, marginRight: 10 }} />
             </View>
             <TextArea placeholder="답변을 말하거나 입력해주세요" value={answer} onChangeText={setAnswer} style={{ marginTop: 4, height:400 }} />
-            <Button title="저장" onPress={saveAnswer} variant="ghost" size="lg" style={{ marginTop: 10, alignSelf: 'flex-end' }} />
-          </Card>
-        )}
-
-        {step === 2 && (
-          <Card style={styles.card}>
-            <CustomText weight="Bold" style={{ fontSize: 35, marginBottom: 12 }}>
-              시를 재구성해봐요!
-            </CustomText>
-            <CustomText style={{ marginBottom: 8 }}>
-              시 띄우고 빈칸이 나오면 클릭해서 말하거나 입력할 수 있게 할 예정입니다. (?)
-            </CustomText>
-            <TextArea
-              placeholder="여기에 재구성한 시를 입력해보세요"
-              value={recomposed}
-              onChangeText={setRecomposed}
-              style={{ height: 480, marginTop:10 }}
-            />
             <View style={styles.rowGap}>
-              <Button title="저장하기" onPress={saveRecomposedAndFinish} size="lg" />
-              <Button title="홈화면으로가기" variant="ghost" size="lg" onPress={() => router.replace('/home')} />
+              <Button 
+                title="저장하기" 
+                onPress={saveAnswerAndFinish}
+                size="lg" 
+              />
+              <Button 
+                title="홈화면으로가기" 
+                variant="ghost" 
+                size="lg" 
+                onPress={() => router.replace('/home')} 
+              />
             </View>
+            {saveMessage && (
+              <View style={{ 
+                marginTop: 10, 
+                padding: 12, 
+                backgroundColor: '#10b981', 
+                borderRadius: 8, 
+                alignSelf: 'flex-end' 
+              }}>
+                <CustomText style={{ color: 'white', fontWeight: 'bold' }}>
+                  {saveMessage}
+                </CustomText>
+              </View>
+            )}
           </Card>
         )}
       </ScrollView>
@@ -187,14 +268,14 @@ export default function Poem() {
           disabled={step === 0}
           style={[styles.navBtn, step === 0 && { opacity: 0.5 }]}
         />
-        <CustomText style={styles.progress}>{step + 1} / 3</CustomText>
+        <CustomText style={styles.progress}>{step + 1} / 2</CustomText>
         <Button
           title="다음"
           variant="ghost"            // ← 이전과 동일한 스타일
           size="xl"                  // ← 크게
           onPress={goNext}
-          disabled={step === 2}
-          style={[styles.navBtn, { alignSelf: 'flex-end' }, step === 2 && { opacity: 0.5 }]}
+          disabled={step === 1}
+          style={[styles.navBtn, { alignSelf: 'flex-end' }, step === 1 && { opacity: 0.5 }]}
         />
       </View>
     </SafeAreaView>

@@ -1,17 +1,21 @@
 // app/records/index.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   ImageBackground,
   LayoutChangeEvent,
+  Modal,
+  Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
-import { API_CONFIG, apiCall } from '../../src/_lib/api';
+// @ts-ignore
+import { ResizeMode, Video } from 'expo-av';
+import { WebView } from 'react-native-webview';
+import { API_CONFIG, storyVideoApi, type StoryVideo } from '../../src/_lib/api';
 import CustomText from '../_components/CustomText';
 
 const STONE_IMAGE = require('../../assets/images/stone.png');
@@ -61,71 +65,105 @@ type Progress = {
   blocks: BlockProgress[];
 };
 
-// 백엔드 연결 상태에 따라 진행상태를 가져오는 함수
-async function fetchProgress(): Promise<Progress> {
+// 백엔드 연결 상태에 따라 스토리 비디오를 가져오는 함수
+async function fetchStoryVideos(): Promise<StoryVideo[]> {
   // 백엔드 연결이 활성화되어 있으면 API 호출 시도
   if (API_CONFIG.ENABLE_BACKEND) {
     try {
-      const json = await apiCall<{success: boolean, data: Progress}>('/progress');
-      if (json?.success) {
+      const response = await storyVideoApi.getAllVideos();
+      if (response.success) {
         // 성공 시 캐시 업데이트
-        await AsyncStorage.setItem('progress_cache', JSON.stringify(json.data));
-        return json.data;
+        await AsyncStorage.setItem('story_videos_cache', JSON.stringify(response.data));
+        return response.data;
       }
     } catch (apiError) {
-      console.warn('진행상태 API 호출 실패:', apiError);
+      console.warn('스토리 비디오 API 호출 실패:', apiError);
       // API 실패 시 캐시로 폴백
     }
   }
   
   // 백엔드 연결이 비활성화되었거나 API 호출이 실패한 경우 캐시 사용
-  const cached = await AsyncStorage.getItem('progress_cache');
+  const cached = await AsyncStorage.getItem('story_videos_cache');
   if (cached) {
     const cachedData = JSON.parse(cached);
     if (!API_CONFIG.ENABLE_BACKEND) {
-      console.log('백엔드 연결 비활성화: 캐시된 진행상태를 사용합니다.');
+      console.log('백엔드 연결 비활성화: 캐시된 스토리 비디오를 사용합니다.');
     }
     return cachedData;
   }
   
-  // 캐시도 없는 경우 기본 진행상태 데이터 사용
-  const defaultProgress: Progress = {
-    currentDay: 6,
-    blocks: Array.from({ length: 10 }, (_, i) => ({
-      blockIndex: i + 1,
-      reconstructed: i + 1 <= 2, // 1,2만 true (데모)
-    })),
-  };
+  // 캐시도 없는 경우 기본 스토리 비디오 데이터 사용
+  const defaultVideos: StoryVideo[] = [
+    {
+      day: 3,
+      title: '3일차 스토리 (테스트)',
+      videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+      thumbnailUrl: 'https://gamttori-story-videos.s3.ap-northeast-2.amazonaws.com/최종본/thumbnails/1.jpg',
+      description: '3일차 감정 여행 스토리 (테스트 비디오)',
+      duration: null,
+      createdAt: new Date().toISOString()
+    },
+    {
+      day: 6,
+      title: '6일차 스토리 (테스트)',
+      videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+      thumbnailUrl: 'https://gamttori-story-videos.s3.ap-northeast-2.amazonaws.com/최종본/thumbnails/2.jpg',
+      description: '6일차 감정 여행 스토리 (테스트 비디오)',
+      duration: null,
+      createdAt: new Date().toISOString()
+    }
+  ];
   
   // 기본 데이터를 캐시에 저장
-  await AsyncStorage.setItem('progress_cache', JSON.stringify(defaultProgress));
-  return defaultProgress;
+  await AsyncStorage.setItem('story_videos_cache', JSON.stringify(defaultVideos));
+  return defaultVideos;
 }
 
-// 조건: 해당 돌(=해당 블록)의 "시 재구성 완료"가 true면 보이기
-function isStoneUnlocked(progress: Progress | null, stoneIdxZeroBased: number) {
-  if (!progress) return false;
+// 조건: 해당 일차의 스토리 비디오가 있으면 보이기
+function isStoryUnlocked(storyVideos: StoryVideo[], stoneIdxZeroBased: number) {
   const blockIndex = stoneIdxZeroBased + 1; // 1~10
-  const block = progress.blocks.find((b) => b.blockIndex === blockIndex);
-  return !!block?.reconstructed;
+  const targetDay = blockIndex * DAYS_PER_STONE; // 3, 6, 9, 12, 15, 18, 21, 24, 27, 30
+  return storyVideos.some(video => video.day === targetDay);
 }
 
-export default function Records() {
+export default function Story() {
   const [container, setContainer] = useState({ w: 0, h: 0 });
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [storyVideos, setStoryVideos] = useState<StoryVideo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedVideo, setSelectedVideo] = useState<StoryVideo | null>(null);
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setContainer({ w: width, h: height });
   };
 
+  const handleStonePress = (targetDay: number) => {
+    const video = storyVideos.find(v => v.day === targetDay);
+    if (video) {
+      console.log('선택된 비디오:', video);
+      console.log('비디오 URL:', video.videoUrl);
+      setSelectedVideo(video);
+      setShowVideoModal(true);
+    } else {
+      console.log('비디오를 찾을 수 없습니다. targetDay:', targetDay);
+      console.log('사용 가능한 비디오들:', storyVideos);
+    }
+  };
+
+  const closeVideoModal = () => {
+    setShowVideoModal(false);
+    setSelectedVideo(null);
+    setVideoError(null);
+  };
+
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
-        const p = await fetchProgress();
-        if (mounted) setProgress(p);
+        const videos = await fetchStoryVideos();
+        if (mounted) setStoryVideos(videos);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -150,37 +188,36 @@ export default function Records() {
           <Image source={require('../../assets/images/gamttori_down.png')} style={styles.titleImg} />
         </View>
 
-        {/* 진행상태 안내(선택) */}
-        {!!progress?.currentDay && (
-          <CustomText style={{ marginTop: 8 }}>
-            {`현재 진행: ${progress.currentDay}일차 (블록 크기: ${DAYS_PER_STONE}일)`}
-          </CustomText>
-        )}
+        {/* 스토리 비디오 안내 */}
+        <CustomText style={{ marginTop: 8 }}>
+          {`사용 가능한 스토리: ${storyVideos.length}개`}
+        </CustomText>
 
         {/* 로딩 중 */}
         {loading && (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
             <ActivityIndicator />
-            <CustomText style={{ marginTop: 8 }}>진행 상태를 불러오는 중…</CustomText>
+            <CustomText style={{ marginTop: 8 }}>스토리 비디오를 불러오는 중…</CustomText>
           </View>
         )}
 
-        {/* 돌 10개: 조건 충족한 것만 렌더 */}
+        {/* 돌 10개: 스토리 비디오가 있는 것만 렌더 */}
         {!loading && container.w > 0 && POSITIONS.map((p, idx) => {
-          if (!isStoneUnlocked(progress, idx)) {
-            // 요구사항: 조건 만족해야 "보이도록" ⇒ 미충족이면 아예 렌더하지 않음
+          if (!isStoryUnlocked(storyVideos, idx)) {
+            // 요구사항: 스토리 비디오가 있어야 "보이도록" ⇒ 없으면 아예 렌더하지 않음
             return null;
           }
           const stoneSize = STONE_SIZES[idx];
           const left = p.xPct * container.w - stoneSize / 2;
           const top  = p.yPct * container.h - stoneSize / 2;
           const labelText = String(idx + 1); // 1~10
+          const targetDay = (idx + 1) * DAYS_PER_STONE; // 3, 6, 9, 12, 15, 18, 21, 24, 27, 30
 
           return (
             <Pressable
               key={`stone-${idx + 1}`}
               style={[styles.stoneWrap, { left, top, width: stoneSize, height: stoneSize }]}
-              onPress={() => router.push({ pathname: '/records/[id]', params: { id: String(idx + 1) } } as any)}
+              onPress={() => handleStonePress(targetDay)}
               android_ripple={{ color: '#e5e7eb' }}
               hitSlop={10}
             >
@@ -191,6 +228,91 @@ export default function Records() {
             </Pressable>
           );
         })}
+
+        {/* 비디오 모달 */}
+        <Modal
+          visible={showVideoModal}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={closeVideoModal}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              {selectedVideo && (
+                <>
+                  <View style={styles.videoHeader}>
+                    <CustomText weight="Bold" style={styles.videoTitle}>
+                      {selectedVideo.title}
+                    </CustomText>
+                    <Pressable onPress={closeVideoModal} style={styles.closeButton}>
+                      <CustomText style={styles.closeButtonText}>✕</CustomText>
+                    </Pressable>
+                  </View>
+                  
+                  {videoError ? (
+                    <View style={styles.errorContainer}>
+                      <CustomText style={styles.errorText}>
+                        비디오를 재생할 수 없습니다: {videoError}
+                      </CustomText>
+                      <CustomText style={styles.errorSubText}>
+                        URL: {selectedVideo.videoUrl}
+                      </CustomText>
+                    </View>
+                  ) : Platform.OS === 'web' ? (
+                    <WebView
+                      source={{ 
+                        html: `
+                          <!DOCTYPE html>
+                          <html>
+                          <head>
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                            <style>
+                              body { margin: 0; padding: 0; background: #000; }
+                              video { width: 100%; height: 100%; object-fit: contain; }
+                            </style>
+                          </head>
+                          <body>
+                            <video controls autoplay onerror="console.error('Video load error:', event)">
+                              <source src="${selectedVideo.videoUrl}" type="video/mp4">
+                              Your browser does not support the video tag.
+                            </video>
+                          </body>
+                          </html>
+                        `
+                      }}
+                      style={styles.videoPlayer}
+                      allowsInlineMediaPlayback={true}
+                      mediaPlaybackRequiresUserAction={false}
+                      onError={(error) => {
+                        console.error('WebView error:', error);
+                        setVideoError('WebView 로딩 실패');
+                      }}
+                    />
+                  ) : (
+                    <Video
+                      source={{ uri: selectedVideo.videoUrl }}
+                      style={styles.videoPlayer}
+                      useNativeControls
+                      resizeMode={ResizeMode.CONTAIN}
+                      shouldPlay={true}
+                      isLooping={false}
+                      onError={(error) => {
+                        console.error('Video error:', error);
+                        setVideoError('비디오 로딩 실패');
+                      }}
+                    />
+                  )}
+                  
+                  {selectedVideo.description && (
+                    <CustomText style={styles.videoDescription}>
+                      {selectedVideo.description}
+                    </CustomText>
+                  )}
+                </>
+              )}
+            </View>
+          </View>
+        </Modal>
       </View>
     </ImageBackground>
   );
@@ -233,5 +355,74 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(255,255,255,0.8)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
+  },
+
+  // 비디오 모달 스타일
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    width: '90%',
+    maxHeight: '80%',
+  },
+  videoHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  videoTitle: {
+    fontSize: 18,
+    flex: 1,
+    marginRight: 12,
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f3f4f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeButtonText: {
+    fontSize: 18,
+    color: '#666',
+  },
+  videoPlayer: {
+    width: '100%',
+    height: 200,
+    backgroundColor: '#000',
+    borderRadius: 8,
+  },
+  videoDescription: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+  },
+  errorContainer: {
+    backgroundColor: '#fee2e2',
+    padding: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+  },
+  errorText: {
+    color: '#dc2626',
+    fontSize: 16,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  errorSubText: {
+    color: '#7f1d1d',
+    fontSize: 12,
+    textAlign: 'center',
   },
 });
