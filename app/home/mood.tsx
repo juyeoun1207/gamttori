@@ -112,7 +112,7 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
           {!isEditing && savedMood ? (
             // 저장된 기분 표시
             <View style={styles.savedMoodContainer}>
-              <CustomText weight="SemiBold" style={styles.savedMoodTitle}>
+              <CustomText weight="Bold" style={styles.savedMoodTitle}>
                 오늘의 기분
               </CustomText>
               <View style={styles.savedMoodDisplay}>
@@ -135,10 +135,11 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
                     <Pressable
                       key={e}
                       onPress={() => setSelected(e)}
-                      style={[styles.emojiBtn, isActive && styles.emojiActive]}
+                      style={styles.emojiBtn}
                       android_ripple={{ color: '#e5e7eb', borderless: true }}
                       hitSlop={8}
                     >
+                      {isActive && <View style={styles.orangeCircle} />}
                       <CustomText style={styles.emojiText}>{e}</CustomText>
                     </Pressable>
                   );
@@ -171,7 +172,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 16,
     padding: 24,
-    width: '90%',
+    width: '100%',
     maxWidth: 400,
     alignItems: 'center',
   },
@@ -203,7 +204,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
+    gap: 10,
     marginBottom: 24,
   },
   // 저장된 기분 표시 컨테이너
@@ -240,26 +241,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
   },
-  emojiRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-    marginBottom: 24,
-  },
   emojiBtn: {
     width: 64,
     height: 64,
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    position: 'relative',
   },
-  emojiActive: {
-    borderColor: '#ec7600',
-    backgroundColor: '#fff3e6',
+  orangeCircle: {
+    position: 'absolute',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#d1d5db',
+    shadowColor: '#9ca3af',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 3,
+    zIndex: -1,
   },
   emojiText: { 
     fontSize: 34,
