@@ -1,5 +1,6 @@
-// app/records/index.tsx
+// app/story/index.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,39 +18,56 @@ import { ResizeMode, Video } from 'expo-av';
 import { WebView } from 'react-native-webview';
 import { API_CONFIG, storyVideoApi, type StoryVideo } from '../../src/_lib/api';
 import CustomText from '../_components/CustomText';
+import { useAuth } from '../_providers/AuthProvider';
 
 const STONE_IMAGE = require('../../assets/images/stone.png');
 const DAYS_PER_STONE = 3;   // 3일차 단위로 언락
 
-// 가운데 아래에서부터 S자 형태로 배치된 10개 위치
+// 지그재그로 따라가는 10개 위치 (1번이 가장 아래 중앙)
 const POSITIONS = [
-  // 아래쪽 행 (1-5번 돌): 오른쪽에서 왼쪽으로
-  { xPct: 0.75, yPct: 0.82 }, // 1번 돌 (가장 아래 오른쪽)
-  { xPct: 0.55, yPct: 0.78 }, // 2번 돌
-  { xPct: 0.35, yPct: 0.82 }, // 3번 돌
-  { xPct: 0.15, yPct: 0.78 }, // 4번 돌
-  { xPct: 0.05, yPct: 0.82 }, // 5번 돌 (가장 아래 왼쪽)
+  // 1번 돌 (가장 아래 중앙)
+  { xPct: 0.50, yPct: 0.95 },
   
-  // 위쪽 행 (6-10번 돌): 왼쪽에서 오른쪽으로
-  { xPct: 0.10, yPct: 0.58 }, // 6번 돌 (위쪽 왼쪽)
-  { xPct: 0.30, yPct: 0.54 }, // 7번 돌
-  { xPct: 0.50, yPct: 0.58 }, // 8번 돌
-  { xPct: 0.70, yPct: 0.54 }, // 9번 돌
-  { xPct: 0.85, yPct: 0.58 }, // 10번 돌 (가장 위 오른쪽)
+  // 2번 돌 (1번보다 조금 위, 왼쪽)
+  { xPct: 0.35, yPct: 0.88 },
+  
+  // 3번 돌 (2번보다 조금 위, 오른쪽)
+  { xPct: 0.27, yPct: 0.81 },
+  
+  // 4번 돌 (3번보다 조금 위, 왼쪽)
+  { xPct: 0.35, yPct: 0.74 },
+  
+  // 5번 돌 (4번보다 조금 위, 오른쪽)
+  { xPct: 0.50, yPct: 0.67 },
+  
+  // 6번 돌 (5번보다 조금 위, 왼쪽)
+  { xPct: 0.60, yPct: 0.60 },
+  
+  // 7번 돌 (6번보다 조금 위, 오른쪽)
+  { xPct: 0.75, yPct: 0.54 },
+  
+  // 8번 돌 (7번보다 조금 위, 왼쪽)
+  { xPct: 0.60, yPct: 0.49 },
+  
+  // 9번 돌 (8번보다 조금 위, 오른쪽)
+  { xPct: 0.40, yPct: 0.45 },
+  
+  // 10번 돌 (9번보다 조금 위, 왼쪽)
+  { xPct: 0.23, yPct: 0.41 },
 ];
 
-// 돌 크기 배열 (아래쪽일수록 더 크게)
+// 돌 크기 배열 (아래쪽일수록 더 크게, 원근법 적용)
 const STONE_SIZES = [
-  90, // 1번 돌 (가장 아래) - 가장 큼
-  85, // 2번 돌
-  80, // 3번 돌
-  75, // 4번 돌
-  70, // 5번 돌
-  65, // 6번 돌
-  60, // 7번 돌
-  55, // 8번 돌
-  50, // 9번 돌
-  45, // 10번 돌 (가장 위) - 가장 작음
+  120, // 1번 돌 (가장 아래) - 가장 큼
+  115, // 2번 돌
+  110, // 3번 돌
+  105,  // 4번 돌
+  100,  // 5번 돌
+  95,  // 6번 돌
+  90,  // 7번 돌
+  85,  // 8번 돌
+  80,  // 9번 돌
+  75,  // 10번 돌 (가장 위) - 가장 작음
 ];
 
 type BlockProgress = {
@@ -127,12 +145,26 @@ function isStoryUnlocked(storyVideos: StoryVideo[], stoneIdxZeroBased: number) {
 }
 
 export default function Story() {
+  const { token, initialized } = useAuth();
   const [container, setContainer] = useState({ w: 0, h: 0 });
   const [storyVideos, setStoryVideos] = useState<StoryVideo[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVideo, setSelectedVideo] = useState<StoryVideo | null>(null);
   const [showVideoModal, setShowVideoModal] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+
+  // 인증 확인 - 로그인되지 않은 경우 로그인 화면으로 이동
+  useEffect(() => {
+    if (initialized && !token) {
+      console.log('로그인되지 않은 상태, 로그인 화면으로 이동');
+      router.replace('/login/login');
+    }
+  }, [initialized, token]);
+
+  // 초기화되지 않았거나 토큰이 없으면 아무것도 렌더링하지 않음
+  if (!initialized || !token) {
+    return null;
+  }
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;

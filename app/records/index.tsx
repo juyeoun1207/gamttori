@@ -1,14 +1,29 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Image, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import CustomText from '../_components/CustomText';
 import Card from '../_components/Card';
 import Button from '../_components/Button';
+import { useAuth } from '../_providers/AuthProvider';
 
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 export default function Records() {
+  const { token, initialized } = useAuth();
   const data = useMemo(() => DAYS, []);
+
+  // 인증 확인 - 로그인되지 않은 경우 로그인 화면으로 이동
+  useEffect(() => {
+    if (initialized && !token) {
+      console.log('로그인되지 않은 상태, 로그인 화면으로 이동');
+      router.replace('/login/login');
+    }
+  }, [initialized, token]);
+
+  // 초기화되지 않았거나 토큰이 없으면 아무것도 렌더링하지 않음
+  if (!initialized || !token) {
+    return null;
+  }
 
   return (
     <View style={styles.container}>

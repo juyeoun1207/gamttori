@@ -2,19 +2,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
-import { API_CONFIG, poemApi } from '../../src/_lib/api';
-import { supabase, testConnection } from '../../supabase';
+import { Image, ImageBackground, Pressable, StyleSheet, View } from 'react-native';
 import CustomText from '../_components/CustomText';
+import { useAuth } from '../_providers/AuthProvider';
 import MoodModal from './mood';
 
 export default function Home() {
-  const [count, setCount] = useState(0); // nn
-  const [profiles, setProfiles] = useState([]); // Supabase profiles 데이터
-  const [backendStatus, setBackendStatus] = useState<string>('확인 중...');
+  const { token, initialized } = useAuth();
+  const [count, setCount] = useState(0);
+  const [userInfo, setUserInfo] = useState<any>(null);
   const [showMoodModal, setShowMoodModal] = useState(false);
 
-  // nn 불러오기 (키 이름은 원하는 걸로 통일해서 쓰면 돼요)
+  // 로그인 확인
+  useEffect(() => {
+    if (initialized && !token) {
+      router.replace('/login/login');
+    }
+  }, [initialized, token]);
+
+  if (!initialized || !token) {
+    return null;
+  }
+
+  // n일차 불러오기
   useEffect(() => {
     (async () => {
       const raw = await AsyncStorage.getItem('gamttori_count');
@@ -22,54 +32,30 @@ export default function Home() {
     })();
   }, []);
 
-  // 백엔드 API 연결 테스트 및 Supabase 연결 테스트
+  // 사용자 정보 불러오기
   useEffect(() => {
-    const testConnections = async () => {
-      try {
-        // 백엔드 API 연결 테스트
-        if (API_CONFIG.ENABLE_BACKEND) {
-          try {
-            await poemApi.getTodayPoem();
-            setBackendStatus('백엔드 API 연결 성공');
-          } catch (error) {
-            console.warn('백엔드 API 연결 실패:', error);
-            setBackendStatus('백엔드 API 연결 실패');
-          }
-        } else {
-          setBackendStatus('백엔드 API 비활성화');
-        }
-
-        // Supabase 연결 테스트
-        const isConnected = await testConnection();
-        if (!isConnected) {
-          Alert.alert('연결 오류', 'Supabase에 연결할 수 없습니다. 설정을 확인해주세요.');
-          return;
-        }
-
-        // profiles 테이블에서 데이터 가져오기
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*');
-
-        if (error) {
-          console.error('Profiles 데이터 가져오기 오류:', error);
-          Alert.alert('데이터 오류', '프로필 데이터를 가져올 수 없습니다.');
-          return;
-        }
-
-        setProfiles(data || []);
-        console.log('Profiles 데이터:', data);
-      } catch (err) {
-        console.error('연결 테스트 오류:', err);
-        Alert.alert('오류', '데이터를 가져오는 중 오류가 발생했습니다.');
+    (async () => {
+      const userInfoStr = await AsyncStorage.getItem('user_info');
+      if (userInfoStr) {
+        setUserInfo(JSON.parse(userInfoStr));
       }
-    };
-
-    testConnections();
-  }, []);
+    })();
+  }, [token]);
 
   return (
-    <View style={styles.container}>
+    <ImageBackground 
+      source={require('../../assets/images/homebg.png')} 
+      style={styles.container}
+      resizeMode="cover"
+    >
+      {/* 상단 타이틀 */}
+      <View style={styles.header}>
+        <CustomText weight="Bold" style={styles.title}>감또리네</CustomText>
+        <CustomText weight="Regular" style={styles.subtitle}>
+          {userInfo?.nickname || '000'}님과 함께한 지 {count}일차
+        </CustomText>
+      </View>
+
       {/* 설정 버튼 */}
       <Pressable
         style={styles.settingsButton}
@@ -79,49 +65,35 @@ export default function Home() {
         <CustomText style={styles.settingsText}>⚙️</CustomText>
       </Pressable>
 
-      {/* 위쪽 두 버튼 */}
-      <View style={styles.buttonsRow}>
-        <Pressable
-          style={styles.squareButton}
-          onPress={() => setShowMoodModal(true)}
-          android_ripple={{ color: '#d1d5db' }}
-        >
-          <CustomText weight="Bold" style={styles.buttonText}>오늘 기분 어때요?</CustomText>
-        </Pressable>
+      {/* 말풍선 버튼 */}
+      <View style={styles.bubbleButtons}>
+         <Pressable 
+           style={styles.bubble} 
+           onPress={() => setShowMoodModal(true)}
+         >
+           <Image 
+             source={require('../../assets/images/smile.png')}
+             style={styles.bubbleIcon}
+             resizeMode="contain"
+           />
+           <CustomText style={styles.bubbleText}> 오늘 기분이 어때요?</CustomText>
+         </Pressable>
 
-        <Pressable
-          style={styles.rectButton}
-          onPress={() => router.push('/home/poem')}
-          android_ripple={{ color: '#d1d5db' }}
-        >
-          <CustomText weight="Bold" style={styles.buttonText}>오늘의 시</CustomText>
-        </Pressable>
+         <Pressable 
+           style={styles.bubble} 
+           onPress={() => router.push('/home/poem')}
+         >
+           <Image 
+             source={require('../../assets/images/book.png')}
+             style={styles.bubbleIcon}
+             resizeMode="contain"
+           />
+           <CustomText style={styles.bubbleText}> 시를 읽어볼까요?</CustomText>
+         </Pressable>
       </View>
 
-      {/* 진행도 nn/30 */}
-      <View style={styles.progressWrap}>
-        <CustomText weight="Bold" style={styles.progressText}>
-          {count}/30
-        </CustomText>
-      </View>
-
-      {/* 백엔드 API 및 Supabase 연결 상태 표시 */}
-      <View style={styles.connectionInfo}>
-        <CustomText weight="Medium" style={styles.connectionText}>
-          {backendStatus}
-        </CustomText>
-        <CustomText weight="Medium" style={styles.connectionText}>
-          Supabase 연결: {profiles.length > 0 ? '성공' : '대기 중...'}
-        </CustomText>
-        <CustomText weight="Regular" style={styles.connectionData}>
-          Profiles 데이터: {profiles.length}개
-        </CustomText>
-      </View>
-
-      
-      {/* 마스코트 (남은 공간의 '정가운데') */}
-      <View style={styles.mascotSlot}>
-        <CustomText weight="Medium" style={styles.greeting}>오늘도 와주셔서 고마워요!</CustomText>
+      {/* 중앙 캐릭터 */}
+      <View style={styles.mascotContainer}>
         <Image
           source={require('../../assets/images/gamttori.png')}
           style={styles.mascot}
@@ -129,86 +101,114 @@ export default function Home() {
         />
       </View>
 
+      {/* 말풍선 답변 */}
+      <View style={styles.replyBubble}>
+        <CustomText style={styles.replyText}>만나서 반가워요!</CustomText>
+      </View>
+
       {/* Mood 모달 */}
       <MoodModal
         visible={showMoodModal}
         onClose={() => setShowMoodModal(false)}
       />
-    </View>
+    </ImageBackground>
   );
 }
 
-const CARD_BG = '#757575';
-const CARD_TEXT = '#FFFFFF';
-
 const styles = StyleSheet.create({
-  // 전체를 약간 아래로: paddingTop ↑
-  container: { flex: 1, backgroundColor: '#FFFFFF', paddingTop: 56, paddingHorizontal: 16 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
 
-  // 설정 버튼
-  settingsButton: {
+   // 헤더
+   header: {
+     marginTop: 80,
+     alignItems: 'center',
+   },
+   title: { 
+     fontSize: 32, 
+     color: '#000',
+     fontFamily: 'MaruBuri-Bold',
+   },
+   subtitle: { 
+     fontSize: 16, 
+     color: '#333', 
+     marginTop: 8, 
+     textAlign: 'center',
+     fontFamily: 'MaruBuri-Regular',
+   },
+
+   // 설정 버튼
+   settingsButton: {
+     position: 'absolute',
+     top: 60,
+     right: 20,
+     width: 40,
+     height: 40,
+     borderRadius: 20,
+     backgroundColor: 'rgba(243, 244, 246, 0.8)',
+     justifyContent: 'center',
+     alignItems: 'center',
+     zIndex: 1,
+   },
+   settingsText: { fontSize: 20 },
+
+  // 말풍선 버튼
+  bubbleButtons: {
     position: 'absolute',
-    top: 16,
-    right: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#f3f4f6',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 1,
+    left: 20,
+    top: 200,
+    gap: 12,
   },
-  settingsText: { fontSize: 20 },
+   bubble: {
+     backgroundColor: '#fff',
+     borderRadius: 20,
+     paddingHorizontal: 16,
+     paddingVertical: 10,
+     shadowColor: '#000',
+     shadowOpacity: 0.1,
+     shadowOffset: { width: 1, height: 1 },
+     shadowRadius: 3,
+     elevation: 2,
+     flexDirection: 'row',
+     alignItems: 'center',
+     gap: 8,
+   },
+   bubbleText: { 
+     fontSize: 20, 
+     color: '#000',
+     fontFamily: 'MaruBuri-SemiBold',
+   },
+   bubbleIcon: {
+     width: 30,
+     height: 30,
+   },
 
-  buttonsRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-    gap: 16,
-    marginTop: 20,
-    marginBottom: 20,
-  },
-  squareButton: {
+  // 캐릭터
+  mascotContainer: {
     flex: 1,
-    aspectRatio: 1,
-    backgroundColor: CARD_BG,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginBottom: 120,
   },
-  rectButton: {
-    flex: 0.8,
-    backgroundColor: CARD_BG,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  buttonText: { color: CARD_TEXT, fontSize: 20, textAlign: 'center' },
+  mascot: { width: 200, height: 200 },
 
-  // nn/30
-  progressWrap: { alignItems: 'center', marginTop: 10 },
-  progressText: { fontSize: 18, color: '#111' },
+   // 답변 말풍선
+   replyBubble: {
+     position: 'absolute',
+     bottom: 330,
+     right: 50,
+     backgroundColor: '#fff',
+     borderRadius: 20,
+     paddingHorizontal: 16,
+     paddingVertical: 10,
+     shadowColor: '#000',
+     shadowOpacity: 0.1,
+     shadowOffset: { width: 1, height: 1 },
+     shadowRadius: 3,
+     elevation: 2,
+   },
+   replyText: { 
+     fontSize: 20, 
+     color: '#000',
+     fontFamily: 'MaruBuri-SemiBold',
+   },
 
-  // 연결 정보
-  connectionInfo: { 
-    alignItems: 'center', 
-    marginTop: 10, 
-    padding: 10, 
-    backgroundColor: '#f0f0f0', 
-    borderRadius: 8,
-    marginHorizontal: 20
-  },
-  connectionText: { fontSize: 14, color: '#333', marginBottom: 4 },
-  connectionData: { fontSize: 12, color: '#666' },
-
-  // 인사말
-  greeting: { fontSize: 20, color: '#111', textAlign: 'center', marginTop: 8 },
-
-  // ▼ 남은 공간에서 "정가운데"
-  mascotSlot: {
-    flex: 1,
-    justifyContent: 'center',  // 수직 가운데
-    alignItems: 'center',       // 수평 가운데
-  },
-  mascot: { width: '80%', aspectRatio: 1, marginTop: 20 },
 });

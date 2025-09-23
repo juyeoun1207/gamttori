@@ -1,10 +1,10 @@
 export default {
   expo: {
-    name: "gamttori_front",
-    slug: "gamttori_front",
+    name: "감또리네",
+    slug: "감또리네",
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/images/icon.png",
+    icon: "./assets/images/happy_gamttori.png",
     scheme: "myapp",
     userInterfaceStyle: "automatic",
     splash: {
@@ -20,7 +20,7 @@ export default {
     },
     android: {
       adaptiveIcon: {
-        foregroundImage: "./assets/images/adaptive-icon.png",
+        foregroundImage: "./assets/images/happy_gamttori.png",
         backgroundColor: "#ffffff"
       }
     },

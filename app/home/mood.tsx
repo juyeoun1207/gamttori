@@ -1,6 +1,6 @@
 // app/home/mood.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { moodApi } from '../../src/_lib/api';
 import Button from '../_components/Button';
@@ -15,6 +15,30 @@ interface MoodModalProps {
 
 export default function MoodModal({ visible, onClose }: MoodModalProps) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [savedMood, setSavedMood] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+
+  // 저장된 기분 불러오기
+  useEffect(() => {
+    if (visible) {
+      const loadSavedMood = async () => {
+        try {
+          const saved = await AsyncStorage.getItem('mood_last');
+          if (saved) {
+            setSavedMood(saved);
+            setSelected(saved);
+            setIsEditing(false);
+          } else {
+            setIsEditing(true);
+          }
+        } catch (error) {
+          console.error('저장된 기분 불러오기 오류:', error);
+          setIsEditing(true);
+        }
+      };
+      loadSavedMood();
+    }
+  }, [visible]);
 
   // 왼쪽부터 5,4,3,2,1 가중치
   const getWeight = (emoji: string | null) => {
@@ -51,6 +75,10 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
         ['mood_last_weight', String(weight ?? '')],
       ]);
       
+      // 저장된 기분 업데이트
+      setSavedMood(selected);
+      setIsEditing(false);
+      
       // 필요하면 카운트도 올리기:
       // const raw = await AsyncStorage.getItem('gamttori_count');
       // const n = parseInt(raw || '0', 10) || 0;
@@ -81,30 +109,51 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
             </Pressable>
           </View>
 
-          <View style={styles.emojiRow}>
-            {EMOJIS.map((e) => {
-              const isActive = selected === e;
-              return (
-                <Pressable
-                  key={e}
-                  onPress={() => setSelected(e)}
-                  style={[styles.emojiBtn, isActive && styles.emojiActive]}
-                  android_ripple={{ color: '#e5e7eb', borderless: true }}
-                  hitSlop={8}
-                >
-                  <CustomText style={styles.emojiText}>{e}</CustomText>
-                </Pressable>
-              );
-            })}
-          </View>
+          {!isEditing && savedMood ? (
+            // 저장된 기분 표시
+            <View style={styles.savedMoodContainer}>
+              <CustomText weight="SemiBold" style={styles.savedMoodTitle}>
+                오늘의 기분
+              </CustomText>
+              <View style={styles.savedMoodDisplay}>
+                <CustomText style={styles.savedEmojiText}>{savedMood}</CustomText>
+              </View>
+              <Button
+                title="수정하기"
+                size="xl"
+                onPress={() => setIsEditing(true)}
+                style={styles.editBtn}
+              />
+            </View>
+          ) : (
+            // 기분 선택 화면
+            <View style={styles.selectionContainer}>
+              <View style={styles.emojiRow}>
+                {EMOJIS.map((e) => {
+                  const isActive = selected === e;
+                  return (
+                    <Pressable
+                      key={e}
+                      onPress={() => setSelected(e)}
+                      style={[styles.emojiBtn, isActive && styles.emojiActive]}
+                      android_ripple={{ color: '#e5e7eb', borderless: true }}
+                      hitSlop={8}
+                    >
+                      <CustomText style={styles.emojiText}>{e}</CustomText>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-          <Button
-            title="저장"
-            size="xl"
-            onPress={onSave}
-            style={[styles.saveBtn, !selected && { opacity: 0.5 }]}
-            disabled={!selected}
-          />
+              <Button
+                title="저장"
+                size="xl"
+                onPress={onSave}
+                style={[styles.saveBtn, !selected && { opacity: 0.5 }]}
+                disabled={!selected}
+              />
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -157,6 +206,47 @@ const styles = StyleSheet.create({
     gap: 16,
     marginBottom: 24,
   },
+  // 저장된 기분 표시 컨테이너
+  savedMoodContainer: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  savedMoodTitle: {
+    fontSize: 20,
+    color: '#333',
+    marginBottom: 16,
+    fontFamily: 'MaruBuri-SemiBold',
+  },
+  savedMoodDisplay: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: '#f8f9fa',
+    borderWidth: 2,
+    borderColor: '#ec7600',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  savedEmojiText: {
+    fontSize: 48,
+  },
+  editBtn: {
+    width: '100%',
+  },
+
+  // 기분 선택 컨테이너
+  selectionContainer: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  emojiRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 24,
+  },
   emojiBtn: {
     width: 64,
     height: 64,
@@ -165,13 +255,15 @@ const styles = StyleSheet.create({
     borderColor: '#e5e7eb',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#fff',
   },
   emojiActive: {
     borderColor: '#ec7600',
     backgroundColor: '#fff3e6',
   },
-  emojiText: { fontSize: 34 },
+  emojiText: { 
+    fontSize: 34,
+  },
   saveBtn: {
     width: '100%',
   },

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { userApi } from '../../src/_lib/api';
@@ -10,9 +10,24 @@ import CustomText from '../_components/CustomText';
 import { useAuth } from '../_providers/AuthProvider';
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, token, initialized } = useAuth();
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
+
+  // 디버깅을 위한 로그
+  useEffect(() => {
+    console.log('Login 컴포넌트 렌더링됨');
+    console.log('initialized:', initialized);
+    console.log('token:', token ? '존재함' : '없음');
+  }, [initialized, token]);
+
+  // 이미 로그인된 상태라면 홈으로 이동
+  useEffect(() => {
+    if (initialized && token) {
+      console.log('이미 로그인된 상태, 홈으로 이동');
+      router.replace('/home');
+    }
+  }, [initialized, token]);
 
   const onLogin = async () => {
     try {
@@ -40,7 +55,8 @@ export default function Login() {
         await signIn(response.data.token);
         
         console.log('홈으로 이동...');
-        router.replace('/home');
+        // replace 대신 push를 사용하여 네비게이션 스택을 유지
+        router.push('/home');
       } else {
         throw new Error('로그인에 실패했습니다.');
       }
