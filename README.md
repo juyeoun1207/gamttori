@@ -9,6 +9,8 @@ Older adults in Korea face both emotional isolation and the lowest digital liter
 
 **Live web version:** https://gamttori-front2.vercel.app
 
+📄 [Final report (Korean, 32 pp.)](docs/final-report.pdf) · 🖼 [Poster (PDF)](docs/poster.pdf)
+
 <!-- TODO: add 3–4 screenshots (home, poem + question, 감또리 story, records calendar) -->
 
 ---
@@ -28,6 +30,10 @@ Records: 30-day calendar of past answers + mood summary shown as emoji
 - **30-day journey in 10 thematic blocks** — present self, memories, relationships, achievement, values, gratitude, future, nature, turning points, my own story. Questions and poems for each block were selected by the Korean-literature team with reference to literary-therapy research and psychological scales (GDS, RSES).
 - **감또리 storytelling** — 감또리, a persimmon-tree spirit, grows from seed to tree across four seasons over the 30 days. A short story video unlocks every three days as a reward that encourages return visits.
 - **Accessibility for older users** — large text and buttons, one action per screen, high contrast, a single linear flow, and voice input/output so that typing is never required.
+
+## Poster
+
+<a href="docs/poster.pdf"><img src="docs/poster-preview.jpg" width="600" alt="감또리네 CRP poster"></a>
 
 ## Tech stack
 
