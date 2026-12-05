@@ -101,7 +101,9 @@ class WebSpeechTTS {
         };
 
         this.currentUtterance = utterance;
-        this.synth.speak(utterance);
+        if (this.synth) {
+          this.synth.speak(utterance);
+        }
 
         // 타임아웃 설정 (30초)
         setTimeout(() => {

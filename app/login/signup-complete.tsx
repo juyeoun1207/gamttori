@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Button from '../_components/Button';
@@ -7,6 +8,21 @@ import CustomText from '../_components/CustomText';
 
 export default function SignupComplete() {
   const { name } = useLocalSearchParams<{ name?: string }>();
+
+  // 가입일 저장
+  useEffect(() => {
+    const saveJoinDate = async () => {
+      try {
+        const today = new Date();
+        await AsyncStorage.setItem('user_join_date', today.toISOString());
+        console.log('가입일 저장 완료:', today.toISOString());
+      } catch (error) {
+        console.error('가입일 저장 오류:', error);
+      }
+    };
+    
+    saveJoinDate();
+  }, []);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -24,7 +40,14 @@ export default function SignupComplete() {
           </View>
         </View>
 
-        <Button title="로그인하러 가기" size="xl" onPress={() => router.replace('/login/login')} />
+        <Button title="로그인하러 가기" size="xl" onPress={() => router.replace('/login')} />
+        <View style={{ height: 12 }} />
+        <Button 
+          title="홈으로 가기" 
+          size="xl" 
+          onPress={() => router.replace('/home')}
+          style={{ backgroundColor: '#f3f4f6' }}
+        />
       </View>
     </SafeAreaView>
   );

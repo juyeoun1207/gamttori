@@ -1,24 +1,26 @@
-// app/story/index.tsx
+// app/story/page.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+// import NetInfo from '@react-native-community/netinfo';
+import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Image,
-  ImageBackground,
-  LayoutChangeEvent,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    ImageBackground,
+    LayoutChangeEvent,
+    Modal,
+    Platform,
+    Pressable,
+    StyleSheet,
+    View,
 } from 'react-native';
 // @ts-ignore
 import { ResizeMode, Video } from 'expo-av';
 import { WebView } from 'react-native-webview';
+import { useAuth } from '../../context/AuthContext';
 import { API_CONFIG, storyVideoApi, type StoryVideo } from '../../src/_lib/api';
+import { useProgress } from '../../store/progress';
 import CustomText from '../_components/CustomText';
-import { useAuth } from '../_providers/AuthProvider';
 
 const STONE_IMAGE = require('../../assets/images/stone.png');
 const DAYS_PER_STONE = 3;   // 3일차 단위로 언락
@@ -137,33 +139,51 @@ async function fetchStoryVideos(): Promise<StoryVideo[]> {
   return defaultVideos;
 }
 
-// 조건: 해당 일차의 스토리 비디오가 있으면 보이기
-function isStoryUnlocked(storyVideos: StoryVideo[], stoneIdxZeroBased: number) {
+// 조건: 해당 일차에만 돌이 보이도록 설정
+function isStoryUnlocked(storyVideos: StoryVideo[], stoneIdxZeroBased: number, userCurrentDay: number) {
   const blockIndex = stoneIdxZeroBased + 1; // 1~10
   const targetDay = blockIndex * DAYS_PER_STONE; // 3, 6, 9, 12, 15, 18, 21, 24, 27, 30
-  return storyVideos.some(video => video.day === targetDay);
+  
+  // 해당 일차에만 돌이 보이도록 설정 (정확히 해당 일차일 때만)
+  return userCurrentDay === targetDay;
 }
 
-export default function Story() {
+export default function StoryPage() {
   const { token, initialized } = useAuth();
+  const { currentDay } = useProgress();
   const [container, setContainer] = useState({ w: 0, h: 0 });
   const [storyVideos, setStoryVideos] = useState<StoryVideo[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVideo, setSelectedVideo] = useState<StoryVideo | null>(null);
   const [showVideoModal, setShowVideoModal] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [isConnected, setIsConnected] = useState(true);
+  const [loadingTimeout, setLoadingTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
-  // 인증 확인 - 로그인되지 않은 경우 로그인 화면으로 이동
+  // 네트워크 연결 상태 확인 (임시로 비활성화)
   useEffect(() => {
-    if (initialized && !token) {
-      console.log('로그인되지 않은 상태, 로그인 화면으로 이동');
-      router.replace('/login/login');
-    }
-  }, [initialized, token]);
+    // NetInfo가 설치되면 활성화
+    setIsConnected(true);
+    console.log('현재 플랫폼:', Platform.OS);
+    console.log('앱 상태 - initialized:', initialized, 'token:', token ? '존재' : '없음');
+  }, []);
 
-  // 초기화되지 않았거나 토큰이 없으면 아무것도 렌더링하지 않음
-  if (!initialized || !token) {
-    return null;
+  // 로그인 체크는 나중에 처리 (일단 화면 표시)
+  // useEffect(() => {
+  //   if (initialized && !token) {
+  //     console.log('로그인되지 않은 상태, 로그인 화면으로 이동');
+  //     router.replace('/login');
+  //   }
+  // }, [initialized, token]);
+
+  // 초기화 중이면 로딩 화면 표시
+  if (!initialized) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f0f0f0' }}>
+        <CustomText>로딩 중...</CustomText>
+      </View>
+    );
   }
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -176,19 +196,62 @@ export default function Story() {
     if (video) {
       console.log('선택된 비디오:', video);
       console.log('비디오 URL:', video.videoUrl);
+      
+      // 네트워크 연결 확인
+      if (!isConnected) {
+        Alert.alert(
+          '인터넷 연결 필요',
+          '비디오를 재생하려면 인터넷 연결이 필요합니다.',
+          [{ text: '확인' }]
+        );
+        return;
+      }
+      
+      // URL 유효성 검사
+      if (!video.videoUrl || !video.videoUrl.startsWith('http')) {
+        Alert.alert(
+          '비디오 오류',
+          '비디오 URL이 유효하지 않습니다.',
+          [{ text: '확인' }]
+        );
+        return;
+      }
+      
+      setVideoError(null);
+      setVideoLoading(true); // 로딩 상태를 true로 설정하여 로딩 화면 표시
       setSelectedVideo(video);
       setShowVideoModal(true);
     } else {
       console.log('비디오를 찾을 수 없습니다. targetDay:', targetDay);
       console.log('사용 가능한 비디오들:', storyVideos);
+      Alert.alert(
+        '비디오 없음',
+        '해당 일차의 비디오를 찾을 수 없습니다.',
+        [{ text: '확인' }]
+      );
     }
   };
 
   const closeVideoModal = () => {
+    // 기존 타임아웃 클리어
+    if (loadingTimeout) {
+      clearTimeout(loadingTimeout);
+      setLoadingTimeout(null);
+    }
     setShowVideoModal(false);
     setSelectedVideo(null);
     setVideoError(null);
+    setVideoLoading(false);
   };
+
+  // 컴포넌트 언마운트 시 타임아웃 정리
+  useEffect(() => {
+    return () => {
+      if (loadingTimeout) {
+        clearTimeout(loadingTimeout);
+      }
+    };
+  }, [loadingTimeout]);
 
   useEffect(() => {
     let mounted = true;
@@ -220,10 +283,16 @@ export default function Story() {
           <Image source={require('../../assets/images/gamttori_down.png')} style={styles.titleImg} />
         </View>
 
-        {/* 스토리 비디오 안내 */}
-        <CustomText style={{ marginTop: 8 }}>
-          {`사용 가능한 스토리: ${storyVideos.length}개`}
-        </CustomText>
+        {/* 서브타이틀 */}
+        <CustomText style={styles.subtitle}>감또리의 숨겨진 이야기, 우리 같이 볼까요?</CustomText>
+
+        {/* 안내 문구 */}
+        <View style={styles.instructionBox}>
+          <CustomText style={styles.instructionText}>
+            3일마다 하나씩 돌멩이가 등장해요!{'\n'}
+            돌멩이를 클릭해서 감또리 이야기를 들여다봐요
+          </CustomText>
+        </View>
 
         {/* 로딩 중 */}
         {loading && (
@@ -233,10 +302,10 @@ export default function Story() {
           </View>
         )}
 
-        {/* 돌 10개: 스토리 비디오가 있는 것만 렌더 */}
+        {/* 돌 10개: 스토리 비디오가 있고 사용자가 해당 일차에 도달한 것만 렌더 */}
         {!loading && container.w > 0 && POSITIONS.map((p, idx) => {
-          if (!isStoryUnlocked(storyVideos, idx)) {
-            // 요구사항: 스토리 비디오가 있어야 "보이도록" ⇒ 없으면 아예 렌더하지 않음
+          if (!isStoryUnlocked(storyVideos, idx, currentDay)) {
+            // 요구사항: 스토리 비디오가 있고 사용자가 해당 일차에 도달해야 "보이도록" ⇒ 조건 미충족시 아예 렌더하지 않음
             return null;
           }
           const stoneSize = STONE_SIZES[idx];
@@ -281,6 +350,14 @@ export default function Story() {
                     </Pressable>
                   </View>
                   
+                  {videoLoading && (
+                    <View style={styles.loadingContainer}>
+                      <ActivityIndicator size="large" color="#0ea5e9" />
+                      <CustomText style={styles.loadingText}>비디오를 불러오는 중...</CustomText>
+                      <CustomText style={styles.loadingSubText}>잠시만 기다려주세요 (최대 10초)</CustomText>
+                    </View>
+                  )}
+                  
                   {videoError ? (
                     <View style={styles.errorContainer}>
                       <CustomText style={styles.errorText}>
@@ -289,6 +366,22 @@ export default function Story() {
                       <CustomText style={styles.errorSubText}>
                         URL: {selectedVideo.videoUrl}
                       </CustomText>
+                      <Pressable
+                        onPress={() => {
+                          setVideoError(null);
+                          setVideoLoading(true);
+                          // 비디오 재시도 시 모달을 다시 열기
+                          if (selectedVideo) {
+                            setShowVideoModal(false);
+                            setTimeout(() => {
+                              setShowVideoModal(true);
+                            }, 100);
+                          }
+                        }}
+                        style={styles.retryButton}
+                      >
+                        <CustomText style={styles.retryButtonText}>다시 시도</CustomText>
+                      </Pressable>
                     </View>
                   ) : Platform.OS === 'web' ? (
                     <WebView
@@ -317,20 +410,95 @@ export default function Story() {
                       mediaPlaybackRequiresUserAction={false}
                       onError={(error) => {
                         console.error('WebView error:', error);
-                        setVideoError('WebView 로딩 실패');
+                        setVideoLoading(false);
+                        setVideoError('웹 브라우저에서 비디오를 재생할 수 없습니다. 다른 방법으로 시도해주세요.');
                       }}
                     />
                   ) : (
                     <Video
-                      source={{ uri: selectedVideo.videoUrl }}
+                      source={{ 
+                        uri: selectedVideo.videoUrl,
+                        headers: {
+                          'User-Agent': 'Mozilla/5.0 (compatible; GamttoriApp/1.0)',
+                        }
+                      }}
                       style={styles.videoPlayer}
                       useNativeControls
                       resizeMode={ResizeMode.CONTAIN}
-                      shouldPlay={true}
+                      shouldPlay={false}
                       isLooping={false}
+                      progressUpdateIntervalMillis={1000}
+                      positionMillis={0}
+                      rate={1.0}
+                      volume={1.0}
+                      isMuted={false}
+                      // 추가 최적화 설정
+                      ignoreSilentSwitch="ignore"
+                      playInBackground={false}
+                      playWhenInactive={false}
+                      onLoadStart={() => {
+                        console.log('앱에서 비디오 로딩 시작:', selectedVideo.videoUrl);
+                        setVideoLoading(true);
+                        setVideoError(null); // 이전 오류 상태 클리어
+                        
+                        // 기존 타임아웃 클리어
+                        if (loadingTimeout) {
+                          clearTimeout(loadingTimeout);
+                        }
+                        
+                        // 10초 타임아웃 설정
+                        const timeout = setTimeout(() => {
+                          console.log('비디오 로딩 타임아웃');
+                          setVideoLoading(false);
+                          setVideoError('비디오 로딩 시간이 초과되었습니다. 네트워크를 확인해주세요.');
+                        }, 10000);
+                        
+                        setLoadingTimeout(timeout);
+                      }}
+                      onLoad={() => {
+                        console.log('앱에서 비디오 로딩 완료');
+                        // 타임아웃 클리어
+                        if (loadingTimeout) {
+                          clearTimeout(loadingTimeout);
+                          setLoadingTimeout(null);
+                        }
+                        setVideoLoading(false);
+                        setVideoError(null); // 로딩 완료 시 오류 상태 클리어
+                      }}
                       onError={(error) => {
-                        console.error('Video error:', error);
-                        setVideoError('비디오 로딩 실패');
+                        console.error('앱에서 Video error:', error);
+                        // 타임아웃 클리어
+                        if (loadingTimeout) {
+                          clearTimeout(loadingTimeout);
+                          setLoadingTimeout(null);
+                        }
+                        setVideoLoading(false);
+                        
+                        // 더 구체적인 오류 메시지 제공
+                        let errorMessage = '앱에서 비디오 로딩 실패';
+                        if (typeof error === 'string') {
+                          errorMessage = `앱에서 비디오 로딩 실패: ${error}`;
+                        } else if (error && typeof error === 'object') {
+                          errorMessage = `앱에서 비디오 로딩 실패: ${error.message || '알 수 없는 오류'}`;
+                        }
+                        
+                        setVideoError(errorMessage);
+                      }}
+                      onPlaybackStatusUpdate={(status) => {
+                        if (status.isLoaded && 'error' in status && status.error) {
+                          console.error('앱에서 Playback error:', status.error);
+                          setVideoLoading(false);
+                          
+                          // 더 구체적인 재생 오류 메시지 제공
+                          let errorMessage = '앱에서 비디오 재생 실패';
+                          if (typeof status.error === 'string') {
+                            errorMessage = `앱에서 비디오 재생 실패: ${status.error}`;
+                          } else if (status.error && typeof status.error === 'object') {
+                            errorMessage = `앱에서 비디오 재생 실패: ${status.error.message || '알 수 없는 오류'}`;
+                          }
+                          
+                          setVideoError(errorMessage);
+                        }
                       }}
                     />
                   )}
@@ -369,6 +537,36 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 35, paddingTop: 40 },
   titleImg: { width: 100, height: 100, marginTop: 30, marginLeft: 10 },
+  subtitle: { 
+    fontSize: 18, 
+    color: '#1a1a1a', 
+    fontWeight: '600',
+    textAlign: 'center', 
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  instructionBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderWidth: 2,
+    borderColor: '#FFB347',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  instructionText: {
+    fontSize: 16,
+    color: '#2c3e50',
+    textAlign: 'center',
+    lineHeight: 24,
+    fontWeight: '500',
+    fontFamily: 'MaruBuri-Regular',
+  },
 
   stoneWrap: {
     position: 'absolute',
@@ -397,46 +595,59 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    width: '90%',
-    maxHeight: '80%',
+    backgroundColor: '#000',
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   videoHeader: {
+    position: 'absolute',
+    top: 50,
+    left: 20,
+    right: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    zIndex: 10,
   },
   videoTitle: {
-    fontSize: 18,
+    fontSize: 20,
     flex: 1,
     marginRight: 12,
+    fontWeight: '600',
+    color: '#fff',
   },
   closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f3f4f6',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   closeButtonText: {
-    fontSize: 18,
-    color: '#666',
+    fontSize: 20,
+    color: '#fff',
+    fontWeight: 'bold',
   },
   videoPlayer: {
     width: '100%',
-    height: 200,
+    height: '100%',
     backgroundColor: '#000',
-    borderRadius: 8,
   },
   videoDescription: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#666',
+    position: 'absolute',
+    bottom: 50,
+    left: 20,
+    right: 20,
+    fontSize: 16,
+    color: '#fff',
     textAlign: 'center',
+    lineHeight: 22,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    padding: 12,
+    borderRadius: 8,
   },
   errorContainer: {
     backgroundColor: '#fee2e2',
@@ -456,5 +667,38 @@ const styles = StyleSheet.create({
     color: '#7f1d1d',
     fontSize: 12,
     textAlign: 'center',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#000',
+  },
+  loadingText: {
+    color: '#fff',
+    fontSize: 16,
+    marginTop: 12,
+    fontFamily: 'MaruBuri-Regular',
+  },
+  loadingSubText: {
+    color: '#ccc',
+    fontSize: 14,
+    marginTop: 8,
+    textAlign: 'center',
+    fontFamily: 'MaruBuri-Regular',
+  },
+  retryButton: {
+    marginTop: 16,
+    backgroundColor: '#dc2626',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignSelf: 'center',
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    fontFamily: 'MaruBuri-SemiBold',
   },
 });

@@ -1,7 +1,7 @@
 // app/home/mood.tsx
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { moodApi } from '../../src/_lib/api';
 import Button from '../_components/Button';
 import CustomText from '../_components/CustomText';
@@ -17,6 +17,7 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [savedMood, setSavedMood] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   // 저장된 기분 불러오기
   useEffect(() => {
@@ -51,6 +52,9 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
   const onSave = async () => {
     if (!selected) return;
     
+    // 이미 저장 중이면 중복 실행 방지
+    if (saveMessage) return;
+    
     try {
       const weight = getWeight(selected);
       const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD 형식
@@ -58,8 +62,11 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
       // 사용자 정보 가져오기
       const userInfoStr = await AsyncStorage.getItem('user_info');
       if (!userInfoStr) {
-        Alert.alert('오류', '로그인이 필요합니다.');
-        onClose();
+        setSaveMessage('❌ 로그인이 필요합니다.');
+        setTimeout(() => {
+          setSaveMessage(null);
+          onClose();
+        }, 2000);
         return;
       }
       
@@ -79,15 +86,17 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
       setSavedMood(selected);
       setIsEditing(false);
       
-      // 필요하면 카운트도 올리기:
-      // const raw = await AsyncStorage.getItem('gamttori_count');
-      // const n = parseInt(raw || '0', 10) || 0;
-      // await AsyncStorage.setItem('gamttori_count', String(Math.min(n + 1, 30)));
+      // 저장 완료 메시지 표시
+      setSaveMessage('✨ 기분이 저장되었습니다!');
+      setTimeout(() => {
+        setSaveMessage(null);
+        onClose(); // 모달 닫기
+      }, 2000);
       
-      onClose(); // 모달 닫기
     } catch (error) {
       console.error('기분 기록 저장 오류:', error);
-      Alert.alert('저장 실패', '기분 기록을 저장하지 못했습니다. 다시 시도해주세요.');
+      setSaveMessage('❌ 저장 중 오류가 발생했습니다.');
+      setTimeout(() => setSaveMessage(null), 3000);
     }
   };
 
@@ -121,7 +130,9 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
               <Button
                 title="수정하기"
                 size="xl"
-                onPress={() => setIsEditing(true)}
+                onPress={() => {
+                  setIsEditing(true);
+                }}
                 style={styles.editBtn}
               />
             </View>
@@ -153,6 +164,17 @@ export default function MoodModal({ visible, onClose }: MoodModalProps) {
                 style={[styles.saveBtn, !selected && { opacity: 0.5 }]}
                 disabled={!selected}
               />
+            </View>
+          )}
+
+          {/* 저장 메시지 표시 */}
+          {saveMessage && (
+            <View style={styles.saveMessageContainer}>
+              <View style={styles.saveMessageBox}>
+                <CustomText style={styles.saveMessageText}>
+                  {saveMessage}
+                </CustomText>
+              </View>
             </View>
           )}
         </View>
@@ -266,5 +288,32 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     width: '100%',
+  },
+  
+  // 저장 메시지 스타일
+  saveMessageContainer: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  saveMessageBox: {
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#0ea5a4',
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    shadowColor: '#0ea5a4',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    minWidth: 200,
+    alignItems: 'center',
+  },
+  saveMessageText: {
+    color: '#0ea5a4',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 });

@@ -7,11 +7,11 @@ export const API_CONFIG = {
   // 백엔드 연결을 사용할지 여부 (true로 설정하여 백엔드 연결 활성화)
   ENABLE_BACKEND: true, // ← 이 값을 true로 설정하여 백엔드 연결 활성화
   
-  // 연결 타임아웃 (밀리초)
-  TIMEOUT: 5000,
+  // 연결 타임아웃 (밀리초) - 폰에서는 더 길게 설정
+  TIMEOUT: 20000,
   
   // 재시도 횟수
-  RETRY_COUNT: 2,
+  RETRY_COUNT: 3,
 };
 
 // API 호출 래퍼 함수
@@ -23,28 +23,57 @@ export async function apiCall<T>(
     throw new Error('백엔드 연결이 비활성화되어 있습니다. 캐시를 사용하세요.');
   }
 
+  const url = `${API_BASE}${endpoint}`;
+  console.log('API 호출:', url);
+  console.log('요청 옵션:', options);
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.TIMEOUT);
 
   try {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const response = await fetch(url, {
       ...options,
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
+        'Accept': 'application/json',
         ...options.headers,
       },
     });
     
     clearTimeout(timeoutId);
     
+    console.log('API 응답 상태:', response.status, response.statusText);
+    
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      let errorText;
+      try {
+        const errorData = await response.json();
+        errorText = errorData.error || errorData.message || response.statusText;
+        console.error('API 오류 응답:', errorData);
+      } catch {
+        errorText = await response.text();
+        console.error('API 오류 응답 (텍스트):', errorText);
+      }
+      throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorText}`);
     }
     
-    return await response.json();
+    const data = await response.json();
+    console.log('API 응답 데이터:', data);
+    return data;
   } catch (error) {
     clearTimeout(timeoutId);
+    console.error('API 호출 오류:', error);
+    
+    // 폰에서의 네트워크 에러를 더 자세히 처리
+    if (error instanceof Error) {
+      if (error.name === 'TypeError' && error.message.includes('fetch')) {
+        throw new Error('네트워크 연결을 확인해주세요. 인터넷 연결 상태를 확인하고 다시 시도해주세요.');
+      } else if (error.name === 'AbortError') {
+        throw new Error('요청 시간이 초과되었습니다. 네트워크 상태를 확인하고 다시 시도해주세요.');
+      }
+    }
+    
     throw error;
   }
 }
@@ -93,7 +122,7 @@ export const poemApi = {
 
   // 특정 일차의 질문 조회
   async getQuestionsByDay(day: number): Promise<{ success: boolean; data: any[]; count: number; message: string }> {
-    return apiCall(`/poems/questions/${day}`);
+    return apiCall(`/poems/questions-by-day/${day}`);
   },
 };
 
@@ -108,8 +137,9 @@ export interface User {
 
 export interface LoginResponse {
   success: boolean;
-  message: string;
-  data: {
+  message?: string;
+  error?: string;
+  data?: {
     token: string;
     user: User;
   };
@@ -217,7 +247,7 @@ export const recordApi = {
 
   // 사용자의 모든 답변 기록 조회
   async getAnswers(token: string): Promise<{ success: boolean; data: RecordData[]; count: number; message: string }> {
-    return apiCallWithAuth('/records/answers', token);
+    return apiCallWithAuth('/records/answers/all', token);
   },
 
   // 특정 일차의 답변만 조회

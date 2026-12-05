@@ -25,7 +25,6 @@ export async function expoTextToSpeech(text: string): Promise<void> {
       pitch: EXPO_TTS_CONFIG.pitch,
       rate: EXPO_TTS_CONFIG.rate,
       volume: EXPO_TTS_CONFIG.volume,
-      quality: EXPO_TTS_CONFIG.quality,
       onStart: () => {
         console.log('TTS 재생 시작');
       },
@@ -57,9 +56,9 @@ export function stopExpoTTS(): void {
 }
 
 // TTS 재생 상태 확인
-export function isExpoTTSSpeaking(): boolean {
+export async function isExpoTTSSpeaking(): Promise<boolean> {
   try {
-    return Speech.isSpeakingAsync();
+    return await Speech.isSpeakingAsync();
   } catch (error) {
     console.error('Expo TTS 상태 확인 오류:', error);
     return false;
